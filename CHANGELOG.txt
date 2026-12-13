@@ -5,6 +5,7 @@
  Version 3.X.Y TBD
 -------------------------------------------------------------------------------
 * added support for additional AIS Application Specific Messages (Message Type 8)
+  * Convoy message (Inland AIS). DAC=200, FID=11
   * ETA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=21
   * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
   * Personnel Count Report (Inland AIS). DAC=200, FID=55

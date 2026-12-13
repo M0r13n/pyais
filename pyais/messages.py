@@ -3325,6 +3325,56 @@ class MessageType8Dac200Fid10(Payload):
     spare = bit_field(8, bytes, default=b'', is_spare=True)
 
 
+_CONVOY_BARGE_BITS = 29
+_CONVOY_MAX_BARGES = 10
+_CONVOY_LOAD_CONDITION_STR = {
+    0: 'unknown',
+    1: 'loaded',
+    2: 'unloaded',
+    3: 'loaded with dangerous cargo',
+}
+
+
+@attr.s(slots=True)
+class MessageType8Dac200Fid11(Payload):
+    """Convoy message (Inland AIS). DAC=200, FID=11.
+
+    Variable length: a fixed 68-bit header followed by 0 to 10 barge
+    records of 29 bits each, up to 424 bits (1 or 2 slots) in total.
+
+    Src: https://www.e-navigation.nl/content/convoy-message
+    """
+    msg_type = bit_field(6, int, default=8, signed=False)
+    repeat = bit_field(2, int, default=0, signed=False)
+    mmsi = bit_field(30, int, from_converter=from_mmsi)
+    spare_1 = bit_field(2, bytes, default=b'', is_spare=True)
+    dac = bit_field(10, int, default=200, signed=False)
+    fid = bit_field(6, int, default=11, signed=False)
+
+    version_indicator = bit_field(3, int, default=0, signed=False)
+    formation_code = bit_field(9, int, default=0, signed=False)
+    # 0 to 10 barge records of 29 bits each
+    barge_data = bit_field(290, bytes, default=b'', variable_length=True, bit_unit=29)
+
+    @property
+    def barges(self) -> typing.List[typing.Dict[str, typing.Any]]:
+        """Decode the 0-10 barge records (ENI and loading condition)."""
+        data = self.barge_data
+        out: typing.List[typing.Dict[str, typing.Any]] = []
+        if not data:
+            return out
+        n = min((len(data) * 8) // _CONVOY_BARGE_BITS, _CONVOY_MAX_BARGES)
+        for i in range(n):
+            base = i * _CONVOY_BARGE_BITS
+            condition = _asm_bits(data, base + 27, 2)
+            out.append({
+                'eni': _asm_bits(data, base, 27),
+                'load_condition': condition,
+                'load_condition_str': _CONVOY_LOAD_CONDITION_STR[condition],
+            })
+        return out
+
+
 @attr.s(slots=True)
 class MessageType8Dac200Fid23(Payload):
     """
@@ -3643,6 +3693,7 @@ _MSG8_VARIANTS: typing.Dict[typing.Tuple[int, int], typing.Type[Payload]] = {
     (1, 29): MessageType8Dac1Fid29,
     (1, 31): MessageType8Dac1Fid31,
     (200, 10): MessageType8Dac200Fid10,
+    (200, 11): MessageType8Dac200Fid11,
     (200, 21): MessageType8Dac200Fid21,
     (200, 22): MessageType8Dac200Fid22,
     (200, 23): MessageType8Dac200Fid23,
@@ -4542,6 +4593,7 @@ ANY_MESSAGE = typing.Union[
     MessageType8Dac1Fid29,
     MessageType8Dac1Fid31,
     MessageType8Dac200Fid10,
+    MessageType8Dac200Fid11,
     MessageType8Dac200Fid21,
     MessageType8Dac200Fid22,
     MessageType8Dac200Fid23,
