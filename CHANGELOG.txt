@@ -2,6 +2,14 @@
  pyais CHANGELOG
 ====================
 -------------------------------------------------------------------------------
+ Version 3.X.Y TBD
+-------------------------------------------------------------------------------
+* added support for additional AIS Application Specific Messages (Message Type 8)
+  * ETA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=21
+  * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
+  * Personnel Count Report (Inland AIS). DAC=200, FID=55
+  * USCG Area Notice (broadcast). DAC=366, FID=22
+-------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------
 * `NMEAQueue` now uses the same assembly logic as the streams
