@@ -749,18 +749,23 @@ class AISSentence(NMEASentence):
         payload = b''
         is_valid = True
 
-        for i, msg in enumerate(sorted(messages, key=lambda m: m.frag_num)):
+        ordered = sorted(messages, key=lambda m: m.frag_num)
+        for i, msg in enumerate(ordered):
             if i > 0:
                 raw += b'\n'
             raw += msg.raw
             payload += msg.payload
             is_valid &= msg.is_valid
 
-        messages[0].raw = raw
-        messages[0].payload = payload
-        messages[0].bv = bit_vector(payload, messages[-1].fill_bits)
-        messages[0].is_valid = is_valid
-        return messages[0]
+        # The fragments may have been passed in any order. The message type is
+        # encoded in the first fragment and the fill bits in the last one.
+        first = ordered[0]
+        first.raw = raw
+        first.payload = payload
+        first.bv = bit_vector(payload, ordered[-1].fill_bits)
+        first.ais_id = first.bv.get(0, 6)
+        first.is_valid = is_valid
+        return first
 
     @property
     def is_single(self) -> bool:
