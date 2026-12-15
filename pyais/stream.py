@@ -587,8 +587,10 @@ class TCPServer(SocketStream):
                 else:
                     # close
                     self._close_client(client_sock)
+                    return
             except ConnectionResetError:
                 self._close_client(client_sock)
+                return
 
         self._client_last_activity[client_sock] = time.time()
 

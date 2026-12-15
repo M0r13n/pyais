@@ -9,6 +9,8 @@
   * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
   * Personnel Count Report (Inland AIS). DAC=200, FID=55
   * USCG Area Notice (broadcast). DAC=366, FID=22
+* fixed: `TCPServer` kept a reference to every closed client connection in
+  its activity table
 -------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------

@@ -1,7 +1,8 @@
+import selectors
 import socket
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from collections import deque
 
 from pyais.stream import ClientConnection, TCPServer
@@ -126,6 +127,51 @@ class TestMessageProcessing(unittest.TestCase):
 
         self.assertEqual(list(self.server._message_queue), [msg])
         self.assertEqual(client_data.partial_buffer, b'')
+
+
+class TestClientCleanup(unittest.TestCase):
+    """Closed clients must not be tracked any longer"""
+
+    def setUp(self):
+        with patch('socket.socket'), patch('selectors.DefaultSelector'):
+            self.server = TCPServer('127.0.0.1', 8080)
+
+    def tearDown(self):
+        self.server.close()
+        return super().tearDown()
+
+    def _service(self, client_sock):
+        self.server._client_sockets.add(client_sock)
+        self.server._client_last_activity[client_sock] = 0.0
+        key = MagicMock(fileobj=client_sock, data=ClientConnection(addr=('127.0.0.1', 12345)))
+        self.server.service(key, selectors.EVENT_READ)
+
+    def test_closed_client_is_not_tracked(self):
+        client_sock = MagicMock()
+        client_sock.recv.return_value = b''
+
+        self._service(client_sock)
+
+        self.assertNotIn(client_sock, self.server._client_sockets)
+        self.assertNotIn(client_sock, self.server._client_last_activity)
+
+    def test_reset_client_is_not_tracked(self):
+        client_sock = MagicMock()
+        client_sock.recv.side_effect = ConnectionResetError
+
+        self._service(client_sock)
+
+        self.assertNotIn(client_sock, self.server._client_sockets)
+        self.assertNotIn(client_sock, self.server._client_last_activity)
+
+    def test_active_client_activity_is_updated(self):
+        client_sock = MagicMock()
+        client_sock.recv.return_value = b'data\n'
+
+        self._service(client_sock)
+
+        self.assertIn(client_sock, self.server._client_sockets)
+        self.assertGreater(self.server._client_last_activity[client_sock], 0.0)
 
 
 MESSAGES = [
