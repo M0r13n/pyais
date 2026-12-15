@@ -1,7 +1,7 @@
 import pathlib
 import unittest
 from pyais.filter import AttributeFilter, DistanceFilter, FilterChain, GridFilter, MessageTypeFilter, NoneFilter, haversine
-from pyais.stream import FileReaderStream
+from pyais.stream import FileReaderStream, IterMessages
 
 
 class MockAISMessage:
@@ -264,6 +264,33 @@ class TestHaversine(unittest.TestCase):
         # Known distance approximately: 713 km
         calculated_distance = haversine(sydney, melbourne)
         self.assertAlmostEqual(calculated_distance, 713, delta=10)
+
+
+class TestFiltersWithTruncatedMessages(unittest.TestCase):
+    # The first message is a truncated position report: lon and lat are None
+    LINES = [
+        b"!AIVDM,1,1,,A,13HOI:0P0000,0*30",
+        b"!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23",
+    ]
+
+    def test_truncated_message_has_no_position(self):
+        truncated = next(iter(IterMessages(self.LINES[:1]))).decode()
+        self.assertIsNone(truncated.lat)
+
+    def test_distance_filter_skips_messages_without_position(self):
+        chain = FilterChain([DistanceFilter((0, 0), distance_km=100_000)])
+        filtered = list(chain.filter(IterMessages(self.LINES)))
+        self.assertEqual([msg.mmsi for msg in filtered], [227006760])
+
+    def test_grid_filter_skips_messages_without_position(self):
+        chain = FilterChain([GridFilter(lat_min=-90, lon_min=-180, lat_max=90, lon_max=180)])
+        filtered = list(chain.filter(IterMessages(self.LINES)))
+        self.assertEqual([msg.mmsi for msg in filtered], [227006760])
+
+    def test_filters_skip_mock_messages_with_none_position(self):
+        mock_data = [MockAISMessage(lat=None, lon=None), MockAISMessage(lat=1, lon=None), MockAISMessage(lat=0, lon=0)]
+        self.assertEqual(len(list(DistanceFilter((0, 0), 100).filter_data(mock_data))), 1)
+        self.assertEqual(len(list(GridFilter(-1, -1, 1, 1).filter_data(mock_data))), 1)
 
 
 if __name__ == '__main__':
