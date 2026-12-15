@@ -1,5 +1,6 @@
 import time
 import unittest
+from unittest.mock import patch
 
 from pyais.tracker import AISTracker, poplast
 from pyais.messages import AISSentence, MessageType1
@@ -217,6 +218,65 @@ class TrackerTestCase(unittest.TestCase):
         tracker.update(msg, now)
 
         self.assertEqual(len(tracker.tracks), 4)
+
+    def test_that_default_tracker_deletes_expired_tracks(self):
+        tracker = AISTracker()  # ttl_in_seconds=600, stream_is_ordered=False
+        start = 1673259271.0
+
+        with patch('pyais.tracker.now', return_value=start):
+            # 227006760
+            tracker.update(AISSentence(b"!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23"), start)
+
+        with patch('pyais.tracker.now', return_value=start + 500):
+            # 205448890
+            tracker.update(AISSentence(b"!AIVDM,1,1,,A,133sVfPP00PD>hRMDH@jNOvN20S8,0*7F"), start + 500)
+
+        with patch('pyais.tracker.now', return_value=start + 700):
+            # 786434: the first track is now older than the ttl
+            tracker.update(AISSentence(b"!AIVDM,1,1,,B,100h00PP0@PHFV`Mg5gTH?vNPUIp,0*3B"), start + 700)
+
+        self.assertEqual([t.mmsi for t in tracker.tracks], [205448890, 786434])
+
+    def test_that_unordered_tracker_cleans_up_tracks_received_out_of_order(self):
+        tracker = AISTracker(ttl_in_seconds=100)
+        now = time.time()
+
+        # 227006760
+        msg = AISSentence(b"!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23")
+        tracker.update(msg, now - 10)
+
+        # 205448890: received after the first message, but already expired
+        msg = AISSentence(b"!AIVDM,1,1,,A,133sVfPP00PD>hRMDH@jNOvN20S8,0*7F")
+        tracker.update(msg, now - 500)
+
+        self.assertEqual([t.mmsi for t in tracker.tracks], [227006760])
+        self.assertEqual(tracker.oldest_timestamp, now - 10)
+
+    def test_that_unordered_tracker_cleanup_deletes_all_expired_tracks(self):
+        tracker = AISTracker(ttl_in_seconds=None)
+        now = time.time()
+
+        # 227006760
+        msg = AISSentence(b"!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23")
+        tracker.update(msg, now - 1)
+
+        # 205448890
+        msg = AISSentence(b"!AIVDM,1,1,,A,133sVfPP00PD>hRMDH@jNOvN20S8,0*7F")
+        tracker.update(msg, now - 400)
+
+        # 786434
+        msg = AISSentence(b"!AIVDM,1,1,,B,100h00PP0@PHFV`Mg5gTH?vNPUIp,0*3B")
+        tracker.update(msg, now - 2)
+
+        # 366913120
+        msg = AISSentence(b"!AIVDM,1,1,,A,15MrVH0000KH<:V:NtBLoqFP2H9:,0*2F")
+        tracker.update(msg, now - 300)
+
+        tracker.ttl_in_seconds = 100
+        tracker.cleanup()
+
+        self.assertEqual(sorted(t.mmsi for t in tracker.tracks), [786434, 227006760])
+        self.assertEqual(tracker.oldest_timestamp, now - 2)
 
     def test_that_ordered_tracker_handles_cleanup(self):
         tracker = AISTracker(ttl_in_seconds=None, stream_is_ordered=True)
