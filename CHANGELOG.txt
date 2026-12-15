@@ -9,6 +9,10 @@
   * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
   * Personnel Count Report (Inland AIS). DAC=200, FID=55
   * USCG Area Notice (broadcast). DAC=366, FID=22
+* fixed: `AISTracker.cleanup()` kept expired tracks when `stream_is_ordered=False`
+  (the default) as long as any track was younger than the ttl
+  * the tracks were checked from the youngest to the oldest, so the cleanup
+    stopped at the first track that had not expired
 -------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------

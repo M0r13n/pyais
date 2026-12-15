@@ -295,8 +295,14 @@ class AISTracker:
             return
 
         to_be_deleted = set()
-        tracks = self._tracks_ordered_after_insertion()
+        tracks: typing.Iterable[AISTrack]
+        if self.stream_is_ordered:
+            # Tracks are stored oldest first
+            tracks = self._tracks.values()
+        else:
+            tracks = sorted(self._tracks.values(), key=lambda track: track.last_updated)
 
+        # Iterate from the oldest to the youngest track until the first track is found that has not expired
         for track in tracks:
             if (t - track.last_updated) < self.ttl_in_seconds:
                 self.oldest_timestamp = track.last_updated
