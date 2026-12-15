@@ -61,6 +61,12 @@ class PreprocessorProtocol(typing.Protocol):
 
 class TagBlockQueue(queue.Queue):  # type: ignore
 
+    # Maximum number of incomplete groups kept at the same time.
+    # When it is reached, the oldest incomplete group is dropped.
+    MAX_PENDING_GROUPS = 1024
+    # Groups announcing more sentences than this are not assembled.
+    MAX_GROUP_SENTENCES = 99
+
     def __init__(self, maxsize: int = 0) -> None:
         self.groups: typing.Dict[str, typing.Dict[str, object]] = {}
         super().__init__(maxsize)
@@ -86,12 +92,22 @@ class TagBlockQueue(queue.Queue):  # type: ignore
             return
 
         if int(tb.group.sentence_num) == 1:
-            # The first sentence
+            # The first sentence (re-insert so that the dict stays ordered by age)
+            self.groups.pop(tb.group.group_id, None)
+            if not 2 <= int(tb.group.sentence_tot) <= self.MAX_GROUP_SENTENCES:
+                return
+            if self.groups and len(self.groups) >= self.MAX_PENDING_GROUPS:
+                # Drop the oldest incomplete group
+                del self.groups[next(iter(self.groups))]
             self.groups[tb.group.group_id] = {'sentence_tot': tb.group.sentence_tot, 'sentences': [sentence,]}
             return
 
         if tb.group.group_id not in self.groups:
             # Unknown group. First sentence of group is missing.
+            return
+
+        if tb.group.sentence_tot != self.groups[tb.group.group_id]['sentence_tot']:
+            # The sentence does not belong to the pending group with the same id
             return
 
         self.groups[tb.group.group_id]['sentences'].append(sentence)  # type: ignore
@@ -120,8 +136,13 @@ class NMEAAssembler:
     starting with fragment 1. Orphaned or out-of-order fragments are dropped
     instead of being combined with unrelated fragments.
 
+    At most ``MAX_PENDING`` incomplete multipart messages are kept. When the
+    limit is reached, the oldest incomplete message is dropped.
+
     Instances are not thread-safe. Use one assembler per input stream.
     """
+
+    MAX_PENDING = 1024
 
     def __init__(self, tbq: typing.Optional[TagBlockQueue] = None) -> None:
         self.wrapper_msg: typing.Optional[GatehouseSentence] = None
@@ -186,7 +207,11 @@ class NMEAAssembler:
         slot = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt)
 
         if msg.frag_num == 1:
-            # start (overwrites any pending)
+            # start (overwrites any pending and moves it to the end, so that the dict stays ordered by age)
+            buffer.pop(slot, None)
+            if buffer and len(buffer) >= self.MAX_PENDING:
+                # Drop the oldest incomplete message
+                del buffer[next(iter(buffer))]
             buffer[slot] = [msg] + [None] * (msg.frag_cnt - 1)
         elif slot in buffer:
             if msg.frag_num == sum(p is not None for p in buffer[slot]) + 1:

@@ -3,7 +3,7 @@ import unittest
 from typing import List
 
 from pyais import NMEAMessage
-from pyais.stream import BinaryIOStream, IterMessages
+from pyais.stream import BinaryIOStream, IterMessages, NMEAAssembler, TagBlockQueue
 
 
 class MockFile:
@@ -105,3 +105,90 @@ class TestIterMessages(unittest.TestCase):
         self.assertEqual(2, len(decoded))
         self.assertTrue(all(d["mmsi"] == 210035000 for d in decoded))
         self.assertTrue(all(d["shipname"] == "NORDIC HAMBURG" for d in decoded))
+
+
+class TestPendingLimits(unittest.TestCase):
+    PART_1 = b"!AIVDM,2,1,%d,A,55O0W7`00001L@gCWGA2uItLth@DqtL5@F22220j1h742t0Ht0000000,0*08"
+    PART_2 = b"!AIVDM,2,2,%d,A,000000000000000,2*20"
+
+    def test_assembler_bounds_pending_fragments(self):
+        assembler = NMEAAssembler()
+        for seq_id in range(NMEAAssembler.MAX_PENDING * 3):
+            self.assertIsNone(assembler.feed(self.PART_1 % seq_id))
+
+        self.assertEqual(len(assembler.buffer), NMEAAssembler.MAX_PENDING)
+
+        # The oldest incomplete messages were dropped, the newest are kept
+        self.assertIsNone(assembler.feed(self.PART_2 % 0))
+        last = NMEAAssembler.MAX_PENDING * 3 - 1
+        msg = assembler.feed(self.PART_2 % last)
+        self.assertIsNotNone(msg)
+        self.assertEqual(msg.decode().mmsi, 368060190)
+
+    def test_assembler_restarted_message_is_not_evicted_first(self):
+        assembler = NMEAAssembler()
+        for seq_id in range(NMEAAssembler.MAX_PENDING):
+            assembler.feed(self.PART_1 % seq_id)
+
+        # Restart message 0, which makes it the youngest pending message
+        assembler.feed(self.PART_1 % 0)
+        # A new message evicts the oldest one (1), not the restarted one (0)
+        assembler.feed(self.PART_1 % NMEAAssembler.MAX_PENDING)
+
+        self.assertEqual(len(assembler.buffer), NMEAAssembler.MAX_PENDING)
+        self.assertIsNone(assembler.feed(self.PART_2 % 1))
+        self.assertIsNotNone(assembler.feed(self.PART_2 % 0))
+
+    def test_interleaved_multipart_messages_still_assemble(self):
+        lines = [self.PART_1 % 1, self.PART_1 % 2, self.PART_2 % 2, self.PART_2 % 1]
+        msgs = list(IterMessages(lines))
+        self.assertEqual([m.seq_id for m in msgs], [2, 1])
+
+    def test_tag_block_queue_bounds_pending_groups(self):
+        tbq = TagBlockQueue()
+        assembler = NMEAAssembler(tbq)
+        line = b"\\g:1-2-%d*00\\!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23"
+        for group_id in range(TagBlockQueue.MAX_PENDING_GROUPS * 3):
+            assembler.feed(line % group_id)
+
+        self.assertEqual(len(tbq.groups), TagBlockQueue.MAX_PENDING_GROUPS)
+        self.assertNotIn(0, tbq.groups)
+        self.assertIn(TagBlockQueue.MAX_PENDING_GROUPS * 3 - 1, tbq.groups)
+
+    def test_tag_block_group_does_not_grow_beyond_its_size(self):
+        tbq = TagBlockQueue()
+        assembler = NMEAAssembler(tbq)
+        line = b"\\g:%s*00\\!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23"
+        assembler.feed(line % b"1-3-7")
+        for _ in range(1000):
+            # sentence 2 of a group with a different size
+            assembler.feed(line % b"2-0-7")
+
+        self.assertEqual(len(tbq.groups[7]['sentences']), 1)
+        self.assertTrue(tbq.empty())
+
+        # The group still completes normally
+        assembler.feed(line % b"2-3-7")
+        assembler.feed(line % b"3-3-7")
+        self.assertEqual(len(tbq.get_nowait()), 3)
+        self.assertNotIn(7, tbq.groups)
+
+    def test_tag_block_queue_ignores_oversized_groups(self):
+        tbq = TagBlockQueue()
+        assembler = NMEAAssembler(tbq)
+        line = b"\\g:%s*00\\!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23"
+        assembler.feed(line % b"1-999999999-7")
+        for _ in range(1000):
+            assembler.feed(line % b"2-999999999-7")
+
+        self.assertEqual(tbq.groups, {})
+
+    def test_tag_block_queue_ignores_groups_of_size_zero(self):
+        tbq = TagBlockQueue()
+        assembler = NMEAAssembler(tbq)
+        line = b"\\g:%s*00\\!AIVDM,1,1,,A,13HOI:0P0000VOHLCnHQKwvL05Ip,0*23"
+        assembler.feed(line % b"1-0-7")
+        for _ in range(1000):
+            assembler.feed(line % b"2-0-7")
+
+        self.assertEqual(tbq.groups, {})
