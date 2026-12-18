@@ -1337,3 +1337,12 @@ def test_encode_dict_type_6_8_24_with_explicit_none_dispatch_fields():
 
     data = {'msg_type': 24, 'mmsi': 123456789, 'partno': None}
     assert decode(*encode_dict(data)).partno == 0
+
+
+def test_encode_dict_round_trip_100th_scaled_field():
+    # draught is stored in 1/100 m; 2.29 * 100 == 228.99999999999997 must not be truncated to 228
+    base = {'msg_type': 8, 'mmsi': 244090082, 'dac': 200, 'fid': 10, 'vin': '02102912', 'length': 60.0,
+            'beam': 12.2, 'shiptype': 8400, 'hazard': 0, 'loaded': 2,
+            'speed_q': 1, 'course_q': 1, 'heading_q': 1}
+    for draught in (2.3, 2.29, 0.57, 5.0):
+        assert decode(*encode_dict({**base, 'draught': draught})).draught == draught

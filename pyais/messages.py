@@ -1183,7 +1183,9 @@ def to_10th(v: typing.Union[int, float]) -> float:
 
 
 def from_100th(v: typing.Union[int, float]) -> float:
-    return float(v) * 100.0
+    # round: float(v) * 100.0 can land just below an integer (2.29 * 100 == 228.99999999999997)
+    # and the encoder truncates with int()
+    return round(float(v) * 100.0)
 
 
 def to_100th(v: typing.Union[int, float]) -> float:
