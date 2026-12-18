@@ -12,9 +12,10 @@ AIS_SENTENCES = typing.List[str]
 def get_ais_type(data: DATA_DICT) -> int:
     """
     Get the message type from a set of keyword arguments. The first occurence of either
-    `type` or `msg_type` will be used.
+    `msg_type` or `type` will be used. `msg_type` takes precedence, because some messages
+    (e.g. Type 8 DAC=200 FID=23) have a payload field that is itself called `type`.
     """
-    keys = ['type', 'msg_type']
+    keys = ['msg_type', 'type']
     length = len(keys) - 1
     for i, key in enumerate(keys):
         try:
