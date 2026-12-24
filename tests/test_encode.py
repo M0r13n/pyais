@@ -876,7 +876,7 @@ def test_encode_type_8_dac_200_fid_24():
     )
     encoded = encode_msg(msg)[0]
 
-    assert encoded == "!AIVDO,1,1,,A,8007R@0j60006000Nh0bJGwewtW4,0*68"
+    assert encoded == "!AIVDO,1,1,,A,8007R@0j60006000Np0bJ@0EwvW4,0*12"
 
 
 def test_encode_type_8_dac_200_fid_40():

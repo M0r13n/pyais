@@ -1190,6 +1190,17 @@ def to_100th(v: typing.Union[int, float]) -> float:
     return v / 100.0
 
 
+def from_inland_water_level(v: typing.Union[int, float]) -> int:
+    # sign and magnitude: the first of 14 bits is 1 for positive and 0 for negative values
+    v = int(v)
+    return 0x2000 | v if v > 0 else -v
+
+
+def to_inland_water_level(v: typing.Union[int, float]) -> int:
+    v = int(v)
+    return v & 0x1fff if v & 0x2000 else -v
+
+
 def from_mmsi(v: typing.Union[str, int]) -> int:
     return int(v)
 
@@ -3393,17 +3404,21 @@ class MessageType8Dac200Fid24(Payload):
 
     # 4 x 25 bits
     gauge_id_1 = bit_field(11, int, default=0, signed=False)
-    water_level_1 = bit_field(14, int, default=0, signed=True)
+    water_level_1 = bit_field(14, int, default=0, signed=False, from_converter=from_inland_water_level,
+                              to_converter=to_inland_water_level)
     gauge_id_2 = bit_field(11, int, default=0, signed=False)
-    water_level_2 = bit_field(14, int, default=0, signed=True)
+    water_level_2 = bit_field(14, int, default=0, signed=False, from_converter=from_inland_water_level,
+                              to_converter=to_inland_water_level)
     gauge_id_3 = bit_field(11, int, default=0, signed=False)
-    water_level_3 = bit_field(14, int, default=0, signed=True)
+    water_level_3 = bit_field(14, int, default=0, signed=False, from_converter=from_inland_water_level,
+                              to_converter=to_inland_water_level)
     gauge_id_4 = bit_field(11, int, default=0, signed=False)
-    water_level_4 = bit_field(14, int, default=0, signed=True)
+    water_level_4 = bit_field(14, int, default=0, signed=False, from_converter=from_inland_water_level,
+                              to_converter=to_inland_water_level)
 
     @property
     def gauges(self) -> list[tuple[int, int]]:
-        """Returns an array of four tuples (gauge-id, water-level)"""
+        """Returns an array of four tuples (gauge-id, water-level in cm)"""
         return [
             (self.gauge_id_1, self.water_level_1),
             (self.gauge_id_2, self.water_level_2),
