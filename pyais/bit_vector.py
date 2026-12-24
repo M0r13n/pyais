@@ -111,13 +111,14 @@ class int_bit_vector:
         return bool((self._value >> shift) & 1)
 
     def get_str(self, start: int, width: int) -> str:
-        """Return a 6-bit-encoded AIS text string."""
+        """Return a 6-bit-encoded AIS text string.
+        The first '@' marks the end of the text. Anything after it is ignored."""
         if width <= 0 or start >= self._length:
             return ""
         chars = _SIXBIT_CHAR
         get = self.get
         parts: list[str] = [chars[get(i, 6)] for i in range(start, start + width, 6)]
-        return "".join(parts).rstrip("@").strip()
+        return "".join(parts).partition("@")[0].strip()
 
     def get_bytes(self, start: int, width: int) -> bytes:
         """Return the value of *width* bits at bit position *start* as bytes."""
@@ -263,12 +264,13 @@ class word_bit_vector:
         return bool((self._words[i] >> (_MAX_WORD_BITS - 1 - off)) & 1)
 
     def get_str(self, start: int, width: int) -> str:
-        """Return a 6-bit-encoded AIS text string."""
+        """Return a 6-bit-encoded AIS text string.
+        The first '@' marks the end of the text. Anything after it is ignored."""
         if width <= 0 or start >= self._length:
             return ""
         chars = _SIXBIT_CHAR
         parts: t.List[str] = [chars[self.get(i, 6)] for i in range(start, start + width, 6)]
-        return "".join(parts).rstrip("@").strip()
+        return "".join(parts).partition("@")[0].strip()
 
     def get_bytes(self, start: int, width: int) -> bytes:
         """Return the value of *width* bits at bit position *start* as bytes."""
