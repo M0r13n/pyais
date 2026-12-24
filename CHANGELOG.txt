@@ -9,6 +9,9 @@
   * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
   * Personnel Count Report (Inland AIS). DAC=200, FID=55
   * USCG Area Notice (broadcast). DAC=366, FID=22
+* multipart messages are assembled per tag block group (`g:1-2-1234`), if present
+  * previously, interleaved messages from different stations with the same
+    sequence id and channel were merged into one message with mixed content
 -------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------

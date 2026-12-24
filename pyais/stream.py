@@ -120,13 +120,17 @@ class NMEAAssembler:
     starting with fragment 1. Orphaned or out-of-order fragments are dropped
     instead of being combined with unrelated fragments.
 
+    If the fragments carry an NMEA 4.10 tag block group (``g:1-2-1234``), only
+    fragments of the same group are combined. This keeps messages apart that
+    share a sequence id and channel, e.g. in feeds merged from many stations.
+
     Instances are not thread-safe. Use one assembler per input stream.
     """
 
     def __init__(self, tbq: typing.Optional[TagBlockQueue] = None) -> None:
         self.wrapper_msg: typing.Optional[GatehouseSentence] = None
         self.tbq: typing.Optional[TagBlockQueue] = tbq
-        self.buffer: typing.Dict[typing.Tuple[int, str, str, str, int], typing.List[typing.Optional[NMEAMessage]]] = {}
+        self.buffer: typing.Dict[typing.Tuple[int, str, str, str, int, typing.Optional[int]], typing.List[typing.Optional[NMEAMessage]]] = {}
 
     def reset(self) -> None:
         """Discard pending fragments and any pending Gatehouse wrapper,
@@ -153,6 +157,15 @@ class NMEAAssembler:
             # Tag Block Queue not defined. Do nothing.
             return
         self.tbq.put_sentence(sentence)
+
+    @staticmethod
+    def __get_group_id(msg: AISSentence) -> typing.Optional[int]:
+        """Id of the tag block group the sentence belongs to, if any."""
+        if msg.tag_block is None:
+            return None
+        msg.tag_block.init()
+        group = msg.tag_block.group
+        return group.group_id if group and group.is_fragmented else None
 
     def feed(self, line: bytes) -> typing.Optional[NMEAMessage]:
         """Feed one raw line. Returns a complete sentence or None."""
@@ -183,7 +196,11 @@ class NMEAAssembler:
             seq_id = -1
 
         # A unique stream is identified by the following tuple
-        slot = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt)
+        slot = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt, self.__get_group_id(msg))
+
+        if msg.frag_num > 1 and slot[-1] is None and slot not in buffer:
+            # Some feeds only tag the first fragment: continue the latest matching message
+            slot = next((key for key in reversed(buffer) if key[:-1] == slot[:-1]), slot)
 
         if msg.frag_num == 1:
             # start (overwrites any pending)
