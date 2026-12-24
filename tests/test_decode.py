@@ -2291,6 +2291,13 @@ class TestAIS(unittest.TestCase):
 
         self.assertEqual(str(err.exception), '!AIVDM,1,1,0,A,,0*16')
 
+    def test_msg_type_21_full_name_keeps_space(self):
+        # The 20th character of the name is a space
+        msg = decode(b"!AIVDM,1,1,,B,E>q7CQL`bPW@=47bh;PW@Jh40Wh4?n8P76BG020@@@RWHQ1CQp1U@0,4*76")
+        assert msg.name == "QUAN ZHOU WAN 5 HAO"
+        assert msg.name_ext == "DENG FU"
+        assert msg.full_name == "QUAN ZHOU WAN 5 HAO DENG FU"
+
     def test_decode_type_21_full_name(self):
         raw = b"!AIVDM,1,1,,B,E>jHDL1W73nWaanah7S39T7a2h;wror=@5nL`A2AISd002CQ1PDS@0,4*39"
         decoded = decode(raw)

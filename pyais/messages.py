@@ -4008,7 +4008,8 @@ class MessageType21(Payload):
         characters) and concatenate it to this one to obtain the full name."""
         if self.name:
             if self.name_ext:
-                return f"{self.name}{self.name_ext}"
+                # A space at the end of the 20 character name was stripped while decoding
+                return f"{self.name:<20}{self.name_ext}"
             return str(self.name)
         return ""
 
