@@ -268,6 +268,18 @@ Like type 6, the payload format depends on DAC and FID.
      - ``MessageType8Dac200Fid10``
      - Binary broadcast (DAC 200)
    * - 200
+     - 11
+     - ``MessageType8Dac200Fid11``
+     - Convoy message (Inland AIS)
+   * - 200
+     - 21
+     - ``MessageType8Dac200Fid21``
+     - ETA at lock/bridge/terminal report (Inland AIS)
+   * - 200
+     - 22
+     - ``MessageType8Dac200Fid22``
+     - RTA at lock/bridge/terminal report (Inland AIS)
+   * - 200
      - 23
      - ``MessageType8Dac200Fid23``
      - Binary broadcast (DAC 200)
@@ -279,6 +291,14 @@ Like type 6, the payload format depends on DAC and FID.
      - 40
      - ``MessageType8Dac200Fid40``
      - Binary broadcast (DAC 200)
+   * - 200
+     - 55
+     - ``MessageType8Dac200Fid55``
+     - Personnel count report (Inland AIS)
+   * - 366
+     - 22
+     - ``MessageType8Dac366Fid22``
+     - USCG area notice (broadcast)
    * - 367
      - 33
      - ``MessageType8Dac367Fid33``
