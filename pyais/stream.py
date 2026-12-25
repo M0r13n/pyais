@@ -18,10 +18,8 @@ DOLLAR_SIGN = ord("$")
 EXCLAMATION_POINT = ord("!")
 BACKSLASH = ord("\\")
 
-# Sequence id, channel, talker, type and fragment count
-MessageKey = typing.Tuple[int, str, str, str, int]
-# Message key and tag block group id (None if there is no group)
-SlotKey = typing.Tuple[MessageKey, typing.Optional[int]]
+# Sequence id, channel, talker, type, fragment count and tag block group id (None if there is no group)
+SlotKey = typing.Tuple[int, str, str, str, int, typing.Optional[int]]
 
 
 def should_parse(byte_str: bytes) -> bool:
@@ -211,9 +209,7 @@ class NMEAAssembler:
             seq_id = -1
 
         # A unique stream is identified by the following tuple
-        key = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt)
-        group_id = self.__get_group_id(msg)
-        slot: SlotKey = (key, group_id)
+        slot: SlotKey = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt, self.__get_group_id(msg))
 
         if msg.frag_num == 1:
             # Overwriting would keep the old position, but eviction relies on insertion order

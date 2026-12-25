@@ -216,7 +216,7 @@ def decode_from_file(args: argparse.Namespace) -> int:
         return 1
 
     try:
-        with io_cls(file_obj) as stream:
+        with io_cls(file_obj) as stream:  # type: ignore
             message_count = 0
             error_count = 0
 

@@ -130,7 +130,7 @@ class TestInterleavedTagBlockGroups(unittest.TestCase):
     def test_fragment_of_unknown_group_is_dropped(self):
         self.assertEqual(self.decode([self.A1, self.B2]), [])
 
-    def test_untagged_fragment_only_continues_latest_message(self):
+    def test_untagged_fragment_does_not_join_abandoned_group(self):
         untagged = self.A2.split(b"\\")[-1]
         self.assertEqual(self.decode([self.A1, self.B1, self.B2, untagged]), [self.BRAVO])
 
@@ -150,6 +150,13 @@ class TestInterleavedTagBlockGroups(unittest.TestCase):
         self.assertEqual(self.decode([self.A1, a2]), [])
         self.assertEqual(self.decode([self.A1, self.B1, a2, b2]), [])
         self.assertEqual(self.decode([self.A1, self.B1, b2, a2]), [])
+
+    def test_malformed_group_is_treated_as_no_group(self):
+        a1, a2 = (line.split(b"\\")[-1] for line in (self.A1, self.A2))
+        for tag in (b"g:", b"g:1-2", b"g:1-2-", b"g:a-b-c", b"g:1-2-3-4"):
+            with self.subTest(tag=tag):
+                prefix = b"\\" + tag + b"*00\\"
+                self.assertEqual(self.decode([prefix + a1, prefix + a2]), [self.ALPHA])
 
 
 if __name__ == "__main__":
