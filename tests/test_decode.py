@@ -313,6 +313,20 @@ class TestAIS(unittest.TestCase):
 
         ensure_type_for_msg_dict(msg)
 
+    def test_text_ends_at_first_at_sign(self):
+        # Real messages with leftover data after the '@' padding
+        msg = decode(
+            b"!AIVDM,2,1,8,B,53aH00T000010SWCST10DhTd44p00000008000152PN14voh00U1DTj1C32C,0*03",
+            b"!AIVDM,2,2,8,B,Qh000000000,2*16",
+        )
+        assert msg.shipname == "PELIKAAN"
+
+        msg = decode(
+            b"!AIVDM,2,1,4,B,56SWW;P000033C;K?<0P4r0d4pN0pw<000000:o`1@K46400000000000000,0*53",
+            b"!AIVDM,2,2,4,B,00000000008,2*2B",
+        )
+        assert msg.shipname == "HAN KANG NO3"
+
     def test_msg_type_5(self):
         msg = decode(
             "!AIVDM,2,1,1,A,55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp8,0*1C",
