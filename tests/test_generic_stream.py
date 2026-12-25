@@ -105,3 +105,59 @@ class TestIterMessages(unittest.TestCase):
         self.assertEqual(2, len(decoded))
         self.assertTrue(all(d["mmsi"] == 210035000 for d in decoded))
         self.assertTrue(all(d["shipname"] == "NORDIC HAMBURG" for d in decoded))
+
+
+class TestInterleavedTagBlockGroups(unittest.TestCase):
+    """Two stations send a type 5 message with the same sequence id and channel."""
+
+    A1 = b"\\g:1-2-101,s:st1,c:1700000000*4E\\!AIVDM,2,1,3,A,539E<ih0000000000004i0P4000000000000000000000000004Sm51DQ0CH,0*78"
+    A2 = b"\\g:2-2-101,s:st1,c:1700000000*4D\\!AIVDM,2,2,3,A,3@@DmS0Bm1@,2*30"
+    B1 = b"\\g:1-2-102,s:st2,c:1700000000*4E\\!AIVDM,2,1,3,A,54`kOkP000000000000985Ht000000000000000000000000004jCQhD3lQH,0*46"
+    B2 = b"\\g:2-2-102,s:st2,c:1700000000*4D\\!AIVDM,2,2,3,A,1@Dm1DS`0CP,2*2A"
+
+    ALPHA = (211111111, "ALPHA", "ROTTERDAM MAASVLAKTE")
+    BRAVO = (311222222, "BRAVO", "SINGAPORE EASTERN AN")
+
+    def decode(self, lines):
+        msgs = list(IterMessages(lines))
+        self.assertTrue(all(m.is_valid for m in msgs))
+        return [(d.mmsi, d.shipname, d.destination) for d in (m.decode() for m in msgs)]
+
+    def test_groups_are_not_mixed(self):
+        self.assertEqual(self.decode([self.A1, self.B1, self.A2, self.B2]), [self.ALPHA, self.BRAVO])
+        self.assertEqual(self.decode([self.A1, self.B1, self.B2, self.A2]), [self.BRAVO, self.ALPHA])
+
+    def test_fragment_of_unknown_group_is_dropped(self):
+        self.assertEqual(self.decode([self.A1, self.B2]), [])
+
+    def test_untagged_fragment_does_not_join_abandoned_group(self):
+        untagged = self.A2.split(b"\\")[-1]
+        self.assertEqual(self.decode([self.A1, self.B1, self.B2, untagged]), [self.BRAVO])
+
+    def test_pending_messages_are_limited(self):
+        from pyais.stream import NMEAAssembler
+        assembler = NMEAAssembler()
+        assembler.MAX_PENDING = 1
+        for line in (self.A1, self.B1):
+            self.assertIsNone(assembler.feed(line))
+        self.assertEqual(len(assembler.buffer), 1)
+        self.assertIsNone(assembler.feed(self.A2))
+        self.assertIsNotNone(assembler.feed(self.B2))
+
+    def test_only_first_fragment_tagged_is_dropped(self):
+        """Untagged fragments can't be assigned to a group, so they are not joined."""
+        a2, b2 = (line.split(b"\\")[-1] for line in (self.A2, self.B2))
+        self.assertEqual(self.decode([self.A1, a2]), [])
+        self.assertEqual(self.decode([self.A1, self.B1, a2, b2]), [])
+        self.assertEqual(self.decode([self.A1, self.B1, b2, a2]), [])
+
+    def test_malformed_group_is_treated_as_no_group(self):
+        a1, a2 = (line.split(b"\\")[-1] for line in (self.A1, self.A2))
+        for tag in (b"g:", b"g:1-2", b"g:1-2-", b"g:a-b-c", b"g:1-2-3-4"):
+            with self.subTest(tag=tag):
+                prefix = b"\\" + tag + b"*00\\"
+                self.assertEqual(self.decode([prefix + a1, prefix + a2]), [self.ALPHA])
+
+
+if __name__ == "__main__":
+    unittest.main()
