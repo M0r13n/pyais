@@ -18,6 +18,11 @@ DOLLAR_SIGN = ord("$")
 EXCLAMATION_POINT = ord("!")
 BACKSLASH = ord("\\")
 
+# Sequence id, channel, talker, type and fragment count
+MessageKey = typing.Tuple[int, str, str, str, int]
+# Message key and tag block group id (None if there is no group)
+SlotKey = typing.Tuple[MessageKey, typing.Optional[int]]
+
 
 def should_parse(byte_str: bytes) -> bool:
     """Return True if a given byte string seems to be NMEA message.
@@ -59,10 +64,10 @@ class PreprocessorProtocol(typing.Protocol):
         pass
 
 
-class TagBlockQueue(queue.Queue):  # type: ignore
+class TagBlockQueue(queue.Queue[list[NMEASentence]]):
 
     def __init__(self, maxsize: int = 0) -> None:
-        self.groups: typing.Dict[str, typing.Dict[str, object]] = {}
+        self.groups: typing.Dict[str, typing.Dict[str, list[NMEASentence]]] = {}
         super().__init__(maxsize)
 
     def put_sentence(self, sentence: NMEASentence) -> None:
@@ -94,10 +99,10 @@ class TagBlockQueue(queue.Queue):  # type: ignore
             # Unknown group. First sentence of group is missing.
             return
 
-        self.groups[tb.group.group_id]['sentences'].append(sentence)  # type: ignore
+        self.groups[tb.group.group_id]['sentences'].append(sentence)
 
         # is_last_sentence = int(tb.group.sentence_num) != int(self.groups[tb.group.group_id]['sentence_tot'])
-        group_is_complete = int(tb.group.sentence_tot) != len(self.groups[tb.group.group_id]['sentences'])  # type: ignore
+        group_is_complete = int(tb.group.sentence_tot) != len(self.groups[tb.group.group_id]['sentences'])
 
         if group_is_complete:
             return
@@ -120,13 +125,20 @@ class NMEAAssembler:
     starting with fragment 1. Orphaned or out-of-order fragments are dropped
     instead of being combined with unrelated fragments.
 
+    If the fragments carry an NMEA 4.10 tag block group (``g:1-2-1234``), only
+    fragments of the same group are combined. Fragments without a group continue
+    the latest matching message, because some feeds only tag the first fragment.
+
     Instances are not thread-safe. Use one assembler per input stream.
     """
+
+    # Maximum number of incomplete messages. The oldest one is dropped first.
+    MAX_PENDING = 10_000
 
     def __init__(self, tbq: typing.Optional[TagBlockQueue] = None) -> None:
         self.wrapper_msg: typing.Optional[GatehouseSentence] = None
         self.tbq: typing.Optional[TagBlockQueue] = tbq
-        self.buffer: typing.Dict[typing.Tuple[int, str, str, str, int], typing.List[typing.Optional[NMEAMessage]]] = {}
+        self.buffer: typing.Dict[SlotKey, typing.List[typing.Optional[NMEAMessage]]] = {}
 
     def reset(self) -> None:
         """Discard pending fragments and any pending Gatehouse wrapper,
@@ -153,6 +165,22 @@ class NMEAAssembler:
             # Tag Block Queue not defined. Do nothing.
             return
         self.tbq.put_sentence(sentence)
+
+    @staticmethod
+    def __get_group_id(msg: AISSentence) -> typing.Optional[int]:
+        """Id of the tag block group the sentence belongs to, if any."""
+        tag_block = msg.tag_block
+        if not tag_block:
+            return None
+        try:
+            tag_block.init()
+            group = tag_block.group
+            if not group or int(group.sentence_tot) <= 1:
+                return None
+            return int(group.group_id)
+        except (InvalidNMEAMessageException, ValueError, IndexError):
+            # Malformed tag block: treat the sentence as if it had no group
+            return None
 
     def feed(self, line: bytes) -> typing.Optional[NMEAMessage]:
         """Feed one raw line. Returns a complete sentence or None."""
@@ -183,11 +211,15 @@ class NMEAAssembler:
             seq_id = -1
 
         # A unique stream is identified by the following tuple
-        slot = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt)
+        key = (seq_id, msg.channel, msg.talker_id, msg.type, msg.frag_cnt)
+        group_id = self.__get_group_id(msg)
+        slot: SlotKey = (key, group_id)
 
         if msg.frag_num == 1:
-            # start (overwrites any pending)
+            # start (replaces any pending and becomes the newest entry)
             buffer[slot] = [msg] + [None] * (msg.frag_cnt - 1)
+            if len(buffer) > self.MAX_PENDING:
+                del buffer[next(iter(buffer))]  # drop the oldest
         elif slot in buffer:
             if msg.frag_num == sum(p is not None for p in buffer[slot]) + 1:
                 # strictly contiguous
