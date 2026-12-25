@@ -690,6 +690,14 @@ class TestAIS(unittest.TestCase):
 
         ensure_type_for_msg_dict(msg)
 
+    def test_msg_type_17_negative_coordinates(self):
+        # 74.5 degrees west and 33.25 degrees south in minutes
+        lon, lat = -74.5 * 60, -33.25 * 60
+        encoded = encode_dict({"msg_type": 17, "mmsi": 3669900, "lon": lon, "lat": lat, "data": b"\x01\x02"})
+        msg = decode(*encoded)
+        assert msg.lon == lon
+        assert msg.lat == lat
+
     def test_msg_type_18_fast_path(self):
         msg = decode(b"!AIVDM,1,1,,A,B5NJ;PP005l4ot5Isbl03wsUkP06,0*76").asdict()
         assert msg["msg_type"] == 18

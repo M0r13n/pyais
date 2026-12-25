@@ -3884,8 +3884,8 @@ class MessageType17(Payload):
     mmsi = bit_field(30, int, from_converter=from_mmsi)
     spare_1 = bit_field(2, bytes, default=b'', is_spare=True)
     # Note that latitude and longitude are in units of a tenth of a minute
-    lon = bit_field(18, float, from_converter=from_10th, to_converter=to_10th, default=0)
-    lat = bit_field(17, float, from_converter=from_10th, to_converter=to_10th, default=0)
+    lon = bit_field(18, float, from_converter=from_10th, to_converter=to_10th, default=0, signed=True)
+    lat = bit_field(17, float, from_converter=from_10th, to_converter=to_10th, default=0, signed=True)
     spare_2 = bit_field(5, bytes, default=b'', is_spare=True)
     data = bit_field(736, bytes, default=b'', variable_length=True)
 
