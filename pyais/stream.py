@@ -126,8 +126,8 @@ class NMEAAssembler:
     instead of being combined with unrelated fragments.
 
     If the fragments carry an NMEA 4.10 tag block group (``g:1-2-1234``), only
-    fragments of the same group are combined. Fragments without a group continue
-    the latest matching message, because some feeds only tag the first fragment.
+    fragments of the same group are combined. Feeds that only tag the first
+    fragment are not supported.
 
     Instances are not thread-safe. Use one assembler per input stream.
     """
@@ -216,6 +216,8 @@ class NMEAAssembler:
         slot: SlotKey = (key, group_id)
 
         if msg.frag_num == 1:
+            # Overwriting would keep the old position, but eviction relies on insertion order
+            buffer.pop(slot, None)
             # start (replaces any pending and becomes the newest entry)
             buffer[slot] = [msg] + [None] * (msg.frag_cnt - 1)
             if len(buffer) > self.MAX_PENDING:
