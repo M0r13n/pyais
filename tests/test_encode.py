@@ -183,6 +183,10 @@ def test_get_ais_type():
     ais_type = get_ais_type({'msg_type': '1'})
     assert ais_type == 1
 
+    # `msg_type` wins over a payload field that is also called `type`
+    ais_type = get_ais_type({'msg_type': 8, 'type': 6})
+    assert ais_type == 8
+
     with unittest.TestCase().assertRaises(ValueError) as err:
         get_ais_type({})
     assert str(err.exception) == "Missing or invalid AIS type. Must be a number."
@@ -190,6 +194,17 @@ def test_get_ais_type():
     with unittest.TestCase().assertRaises(ValueError) as err:
         get_ais_type({'typee': 1})
     assert str(err.exception) == "Missing or invalid AIS type. Must be a number."
+
+
+def test_encode_dict_payload_field_named_type():
+    # MessageType8Dac200Fid23 has a payload field called `type`, which must not be taken as the AIS message type
+    msg = MessageType8Dac200Fid23.create(
+        mmsi=211000000, start_year=26, start_month=12, start_day=18, type=6, min=-10, max=20, intensity=1, wind=8
+    )
+    data = msg.asdict()
+    back = decode(*encode_dict(data))
+    assert isinstance(back, MessageType8Dac200Fid23)
+    assert back.asdict() == data
 
 
 def test_decode_encode():
