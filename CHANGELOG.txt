@@ -5,6 +5,7 @@
  Version 3.X.Y TBD
 -------------------------------------------------------------------------------
 * added support for additional AIS Application Specific Messages (Message Type 8)
+  * Convoy message (Inland AIS). DAC=200, FID=11
   * ETA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=21
   * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
   * Personnel Count Report (Inland AIS). DAC=200, FID=55
@@ -13,6 +14,7 @@
   message were passed out of order
   * the message type was taken from the fragment passed first and the fill
     bits from the fragment passed last instead of the first and last fragment
+* multipart messages are assembled per tag block group (`g:1-2-1234`), if present
 -------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------
