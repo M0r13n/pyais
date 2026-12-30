@@ -164,18 +164,6 @@ class AISTracker:
         else:
             self.oldest_timestamp = min(self.oldest_timestamp, ts)
 
-    def _tracks_ordered_after_insertion(
-        self
-    ) -> typing.Union[typing.List[AISTrack], typing.Iterable[AISTrack]]:
-        tracks: typing.Union[typing.List[AISTrack], typing.Iterable[AISTrack]]
-        if self.stream_is_ordered:
-            # From Python3.7 keys are ordered after insertion in dicts.
-            # No need to sort.
-            tracks = self._tracks.values()
-        else:
-            tracks = reversed(sorted(self._tracks.values(), key=lambda track: track.last_updated))
-        return tracks
-
     @property
     def tracks(self) -> typing.List[AISTrack]:
         """Returns a list of all known tracks."""
@@ -249,7 +237,12 @@ class AISTracker:
         n_latest = []
         n = min(n, len(self._tracks))
 
-        tracks = self._tracks_ordered_after_insertion()
+        if self.stream_is_ordered:
+            # From Python3.7 keys are ordered after insertion in dicts.
+            # No need to sort.
+            tracks = reversed(list(self._tracks.values()))
+        else:
+            tracks = reversed(sorted(self._tracks.values(), key=lambda track: track.last_updated))
 
         for i, track in enumerate(tracks):
             if n <= i:
@@ -295,7 +288,13 @@ class AISTracker:
             return
 
         to_be_deleted = set()
-        tracks = self._tracks_ordered_after_insertion()
+        tracks: typing.Iterable[AISTrack]
+        if self.stream_is_ordered:
+            # From Python3.7 keys are ordered after insertion in dicts.
+            # No need to sort.
+            tracks = self._tracks.values()
+        else:
+            tracks = sorted(self._tracks.values(), key=lambda track: track.last_updated)
 
         for track in tracks:
             if (t - track.last_updated) < self.ttl_in_seconds:

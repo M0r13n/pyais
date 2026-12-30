@@ -20,6 +20,9 @@
   * the message type was taken from the fragment passed first and the fill
     bits from the fragment passed last instead of the first and last fragment
 * multipart messages are assembled per tag block group (`g:1-2-1234`), if present
+* fixed: `AISTracker` did not delete expired tracks if `stream_is_ordered=False` (default)
+* fixed: `n_latest_tracks()` returned the oldest tracks if `stream_is_ordered=True`
+  * tracks are now always returned from newest to oldest
 -------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------
