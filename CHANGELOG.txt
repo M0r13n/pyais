@@ -10,6 +10,9 @@
   * RTA at Lock/Bridge/Terminal Report (Inland AIS). DAC=200, FID=22
   * Personnel Count Report (Inland AIS). DAC=200, FID=55
   * USCG Area Notice (broadcast). DAC=366, FID=22
+* fixed: `DistanceFilter` and `GridFilter` raised `TypeError` for truncated
+  position reports whose `lat` or `lon` is `None`, which ended the filtered stream
+  * such messages are now skipped, because their position is unknown
 * fixed: `decode()` returned a wrong message when the fragments of a multipart
   message were passed out of order
   * the message type was taken from the fragment passed first and the fill
