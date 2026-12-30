@@ -215,6 +215,9 @@ class DistanceFilter(Filter):
         """
         for msg in data:
             if hasattr(msg, 'lat'):
+                if msg.lat is None or msg.lon is None:  # type: ignore
+                    # Truncated message: the position is unknown
+                    continue
                 if haversine(self.ref_lat_lon, (msg.lat, msg.lon)) >= self.distance_km:  # type: ignore
                     continue
             yield msg
@@ -250,6 +253,9 @@ class GridFilter(Filter):
         """
         for msg in data:
             if hasattr(msg, 'lat'):
+                if msg.lat is None or msg.lon is None:  # type: ignore
+                    # Truncated message: the position is unknown
+                    continue
                 if not is_in_grid(msg.lat, msg.lon, self.lat_min, self.lon_min, self.lat_max, self.lon_max):  # type: ignore
                     continue
             yield msg

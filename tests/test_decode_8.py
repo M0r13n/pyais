@@ -18,6 +18,7 @@ from pyais.messages import (
     MessageType8Dac1Fid26,
     MessageType8Dac1Fid27,
     MessageType8Dac1Fid31,
+    MessageType8Dac200Fid11,
     MessageType8Dac200Fid21,
     MessageType8Dac200Fid22,
     MessageType8Dac200Fid55,
@@ -2701,6 +2702,27 @@ def _ris_location(country='AT', location='LHB', section='01010',
     return bits
 
 
+def _pack_convoy_barges(barges) -> bytes:
+    """Pack (eni, load_condition) tuples into 29-bit barge records."""
+    bits = ''
+    for eni, load_condition in barges:
+        bits += _twos(eni, 27) + _twos(load_condition, 2)
+    return _pack(bits)
+
+
+def _convoy_bits(barges, version=0, formation=0) -> str:
+    """Pack a full convoy message (DAC=200, FID=11).
+
+    56-bit binary broadcast header, 3-bit version indicator, 9-bit
+    formation code and one 29-bit record per barge.
+    """
+    bits = _ris_header_type_8(11)
+    bits += _twos(version, 3) + _twos(formation, 9)
+    for eni, load_condition in barges:
+        bits += _twos(eni, 27) + _twos(load_condition, 2)
+    return bits
+
+
 def _uscg_area_notice_header(**over) -> str:
     """Pack the fixed 111-bit USCG Area Notice header (DAC=366/FID=22)."""
     bits = _twos(8, 6)                                  # Message Type
@@ -2762,6 +2784,114 @@ def _uscg_sub_text(text) -> str:
     bits = _twos(5, 3) + _sixbit(text, 14) + '0' * 3
     assert len(bits) == 90
     return bits
+
+
+class MessageType8Dac200Fid11Tests(unittest.TestCase):
+    """Convoy message (Inland AIS). DAC=200, FID=11."""
+
+    def test_bit_layout_matches_spec(self):
+        """68-bit header followed by barge records of 29 bits each."""
+        bits = _ris_header_type_8(11)
+        bits += _twos(0, 3)                        # version indicator
+        bits += _twos(263, 9)                      # formation code
+        bits += _twos(11111111, 27) + _twos(1, 2)  # barge 1: loaded
+        bits += _twos(23456789, 27) + _twos(2, 2)  # barge 2: unloaded
+        self.assertEqual(len(bits), 126)
+
+        decoded = decode(*_to_sentences(bits))
+
+        assert isinstance(decoded, MessageType8Dac200Fid11)
+        self.assertEqual(decoded.mmsi, 366999910)
+        self.assertEqual(decoded.dac, 200)
+        self.assertEqual(decoded.fid, 11)
+        self.assertEqual(decoded.version_indicator, 0)
+        self.assertEqual(decoded.formation_code, 263)
+        self.assertEqual(decoded.barges, [
+            {'eni': 11111111, 'load_condition': 1, 'load_condition_str': 'loaded'},
+            {'eni': 23456789, 'load_condition': 2, 'load_condition_str': 'unloaded'},
+        ])
+
+    def test_all_four_load_conditions(self):
+        """0-3 decode with their description from the registration."""
+        expected = ('unknown', 'loaded', 'unloaded', 'loaded with dangerous cargo')
+        for condition, expected_str in enumerate(expected):
+            decoded = decode(*_to_sentences(_convoy_bits([(99012345, condition)])))
+            self.assertEqual(decoded.barges[0]['load_condition'], condition)
+            self.assertEqual(decoded.barges[0]['load_condition_str'], expected_str)
+
+    def test_single_and_maximum_barge_counts(self):
+        """1 through 10 barges must all survive an encode/decode round trip."""
+        pool = [(11111111 + i, i % 4) for i in range(10)]
+        for count in range(1, 11):
+            encoded = encode_msg(MessageType8Dac200Fid11.create(
+                mmsi='366999910', formation_code=16,
+                barge_data=_pack_convoy_barges(pool[:count]),
+            ))
+            decoded = decode(*[part.encode() for part in encoded])
+            assert isinstance(decoded, MessageType8Dac200Fid11)
+            self.assertEqual(len(decoded.barges), count, f'count={count}')
+            self.assertEqual(decoded.barges[count - 1]['eni'], 11111111 + count - 1)
+
+    def test_caps_at_ten_barges(self):
+        """An over-long region must not yield more than ten barges."""
+        barges = [(11111111 + i, i % 4) for i in range(12)]
+        decoded = MessageType8Dac200Fid11.create(
+            mmsi='366999910', barge_data=_pack_convoy_barges(barges),
+        )
+        self.assertEqual(len(decoded.barges), 10)
+
+    def test_empty_region_yields_no_barges(self):
+        self.assertEqual(MessageType8Dac200Fid11.create(mmsi=1, barge_data=b'').barges, [])
+
+    def test_partial_record_is_ignored(self):
+        """Fewer than 29 bits of region do not form a barge record."""
+        decoded = MessageType8Dac200Fid11.create(mmsi=1, barge_data=_pack('1' * 24))
+        self.assertEqual(decoded.barges, [])
+
+    def test_not_available_eni_is_kept(self):
+        """An ENI of 0 means the barge entry is not used, but is kept as-is."""
+        decoded = decode(*_to_sentences(_convoy_bits([(0, 0), (99012345, 1)])))
+        self.assertEqual(decoded.barges[0], {
+            'eni': 0, 'load_condition': 0, 'load_condition_str': 'unknown',
+        })
+        self.assertEqual(decoded.barges[1]['eni'], 99012345)
+
+    def test_encode_dict_round_trip(self):
+        """The (dac, fid) pair routes through encode_dict as well."""
+        encoded = encode_dict({
+            'msg_type': 8,
+            'mmsi': '366999910',
+            'dac': 200,
+            'fid': 11,
+            'version_indicator': 0,
+            'formation_code': 263,
+            'barge_data': _pack_convoy_barges([(11111111, 1), (23456789, 3)]),
+        })
+        decoded = decode(*[part.encode() for part in encoded])
+
+        assert isinstance(decoded, MessageType8Dac200Fid11)
+        self.assertEqual(decoded.formation_code, 263)
+        self.assertEqual(decoded.barges, [
+            {'eni': 11111111, 'load_condition': 1, 'load_condition_str': 'loaded'},
+            {'eni': 23456789, 'load_condition': 3, 'load_condition_str': 'loaded with dangerous cargo'},
+        ])
+
+    def test_asdict_encode_dict_round_trip(self):
+        """decode(...).asdict() re-encodes to the same barge records."""
+        decoded = decode(*_to_sentences(_convoy_bits(
+            [(11111111, 1), (23456789, 3)], formation=7,
+        )))
+        re_encoded = encode_dict(decoded.asdict())
+        re_decoded = decode(*[part.encode() for part in re_encoded])
+
+        assert isinstance(re_decoded, MessageType8Dac200Fid11)
+        self.assertEqual(re_decoded.formation_code, 7)
+        self.assertEqual(re_decoded.barges, decoded.barges)
+
+    def test_field_length_bit_length(self):
+        """56-bit header + 12 bits version/formation + 10 * 29 bits of barges."""
+        tot = sum(f.metadata['width'] for f in MessageType8Dac200Fid11.fields())
+        self.assertEqual(tot, 358)
 
 
 class MessageType8Dac200Fid21Tests(unittest.TestCase):
