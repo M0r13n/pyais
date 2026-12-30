@@ -1435,6 +1435,34 @@ class TestAIS(unittest.TestCase):
         decoded = decode(*parts)
 
         assert decoded.asdict()["mmsi"] == 368060190
+        assert isinstance(decoded, MessageType5)
+        assert decoded.callsign == "WDK4954"
+        assert decoded.shipname == "P/V_GOLDEN_GATE"
+        assert decoded == decode(*reversed(parts))
+
+    def test_decode_out_of_order_uses_fill_bits_of_last_fragment(self):
+        parts = encode_dict({'type': 8, 'mmsi': 211234567, 'data': b'\x12' * 40})
+        assert len(parts) == 2
+
+        in_order = decode(*parts)
+        out_of_order = decode(*reversed(parts))
+
+        assert out_of_order.msg_type == 8
+        assert out_of_order.data == in_order.data == b'\x12' * 40
+        assert out_of_order == in_order
+
+    def test_decode_nmea_out_of_order_keeps_raw_of_all_fragments(self):
+        parts = [
+            b"!AIVDM,2,2,4,A,000000000000000,2*20",
+            b"!AIVDM,2,1,4,A,55O0W7`00001L@gCWGA2uItLth@DqtL5@F22220j1h742t0Ht0000000,0*08",
+        ]
+
+        nmea, decoded = decode_nmea_and_ais(*parts)
+
+        assert nmea.ais_id == 5
+        assert nmea.frag_num == 1
+        assert nmea.raw == parts[1] + b"\n" + parts[0]
+        assert isinstance(decoded, MessageType5)
 
     def test_issue_46_a(self):
         msg = b"!ARVDM,2,1,3,B,E>m1c1>9TV`9WW@97QUP0000000F@lEpmdceP00003b,0*5C"
@@ -2290,6 +2318,13 @@ class TestAIS(unittest.TestCase):
             )
 
         self.assertEqual(str(err.exception), '!AIVDM,1,1,0,A,,0*16')
+
+    def test_msg_type_21_full_name_keeps_space(self):
+        # The 20th character of the name is a space
+        msg = decode(b"!AIVDM,1,1,,B,E>q7CQL`bPW@=47bh;PW@Jh40Wh4?n8P76BG020@@@RWHQ1CQp1U@0,4*76")
+        assert msg.name == "QUAN ZHOU WAN 5 HAO"
+        assert msg.name_ext == "DENG FU"
+        assert msg.full_name == "QUAN ZHOU WAN 5 HAO DENG FU"
 
     def test_decode_type_21_full_name(self):
         raw = b"!AIVDM,1,1,,B,E>jHDL1W73nWaanah7S39T7a2h;wror=@5nL`A2AISd002CQ1PDS@0,4*39"
