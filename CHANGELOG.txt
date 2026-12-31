@@ -23,6 +23,8 @@
 * fixed: `AISTracker` did not delete expired tracks if `stream_is_ordered=False` (default)
 * fixed: `n_latest_tracks()` returned the oldest tracks if `stream_is_ordered=True`
   * tracks are now always returned from newest to oldest
+* fixed: `get_country()` returned `('NA', 'Unknown')` for SAR aircraft, handheld VHF
+  radios, auxiliary craft and aids to navigation
 -------------------------------------------------------------------------------
  Version 3.4.0 25 Oct 2026
 -------------------------------------------------------------------------------
