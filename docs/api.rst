@@ -263,7 +263,9 @@ Utilities
 
 ``get_country(mmsi)``
    Return ``(country_code, country_name)`` for an MMSI number.
-   The first 3 digits of an MMSI identify the flag state.
+   The first 3 digits of a ship's MMSI identify the flag state. For SAR aircraft,
+   handheld VHF radios, auxiliary craft and aids to navigation, these digits
+   follow a prefix (``111``, ``8``, ``98`` and ``99``).
    Import from ``pyais.util``.
 
    .. code-block:: python

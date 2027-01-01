@@ -476,8 +476,20 @@ def get_first_three_digits(num: int) -> int:
     return int(num // (10**(digits - 3)))
 
 
+def get_mid(mmsi: int) -> int:
+    # The position of the MID depends on the type of station (ITU-R M.585).
+    # Leading zeros of coast stations (00MIDXXXX) and groups (0MIDXXXXX) are not part of the int.
+    if 111_000_000 <= mmsi <= 111_999_999:  # SAR aircraft: 111MIDXXX
+        return mmsi // 1_000 % 1_000
+    if 800_000_000 <= mmsi <= 899_999_999:  # handheld VHF: 8MIDXXXXX
+        return mmsi // 100_000 % 1_000
+    if 980_000_000 <= mmsi <= 999_999_999:  # auxiliary craft: 98MIDXXXX, aids to navigation: 99MIDXXXX
+        return mmsi // 10_000 % 1_000
+    return get_first_three_digits(mmsi)
+
+
 def get_country(mmsi: int) -> typing.Tuple[str, str]:
-    return COUNTRY_MAPPING.get(get_first_three_digits(mmsi), ('NA', 'Unknown'))
+    return COUNTRY_MAPPING.get(get_mid(mmsi), ('NA', 'Unknown'))
 
 
 def get_bytes(data: bytes, start_bit: int, length_bits: int) -> bytes:
