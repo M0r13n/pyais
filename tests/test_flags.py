@@ -13,6 +13,18 @@ class MMSICountryCodeTestCase(unittest.TestCase):
         self.assertEqual(get_first_three_digits(12345), 123)
         self.assertEqual(get_first_three_digits(1234678901234456), 123)
 
+    def test_mids_of_overseas_territories(self):
+        self.assertEqual(get_country(608000001), ('SH', 'Ascension Is'))
+        self.assertEqual(get_country(618000001), ('TF', 'Crozet Is'))
+        self.assertEqual(get_country(635000001), ('TF', 'Kerguelen Is'))
+        self.assertEqual(get_country(740000001), ('FK', 'Falkland Is (Malvinas)'))
+
+    def test_timor_leste(self):
+        self.assertEqual(get_country(550000001), ('TL', 'Timor-Leste'))
+
+    def test_south_sudan(self):
+        self.assertEqual(get_country(638000001), ('SS', 'South Sudan'))
+
     def test_random_ship_1(self):
         self.assertEqual(get_country(477890700), ('HK', 'Hong Kong'))
 
